@@ -1,0 +1,23 @@
+{
+  "name": "location-sharer",
+  "description": "Real-time location sharing application",
+  "repository": "https://github.com/yourusername/location-sharer",
+  "keywords": [
+    "node",
+    "express",
+    "location",
+    "realtime"
+  ],
+  "addons": [],
+  "buildpacks": [
+    {
+      "url": "heroku/nodejs"
+    }
+  ],
+  "env": {
+    "BASE_URL": {
+      "description": "Base URL for share links",
+      "value": ""
+    }
+  }
+}

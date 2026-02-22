@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Location Sharer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        
+        .button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 15px 32px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 18px;
+            margin: 20px auto;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            width: 100%;
+        }
+        
+        .link-container {
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #f0f0f0;
+            border-radius: 5px;
+            word-break: break-all;
+        }
+        
+        .location-info {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #e3f2fd;
+            border-radius: 5px;
+            border-left: 4px solid #2196F3;
+        }
+        
+        .device-info {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #fff3e0;
+            border-radius: 5px;
+            border-left: 4px solid #FF9800;
+        }
+        
+        .map-link {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 10px 15px;
+            background-color: #2196F3;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+        }
+        
+        #status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📍 Location Sharer</h1>
+        
+        <button class="button" id="generateBtn">Generate Sharing Link</button>
+        
+        <div id="linkSection" style="display: none;">
+            <h3>Your sharing link:</h3>
+            <div class="link-container" id="linkDisplay"></div>
+            <button class="button" style="background-color: #2196F3;" id="copyBtn">Copy Link</button>
+            <p style="color: #666; font-size: 14px;">When someone opens this link, they'll be asked for permission to share their location.</p>
+        </div>
+        
+        <div id="receiverSection" style="display: none;">
+            <h3>📍 Location Request</h3>
+            <p>This site wants to know your location. Please click allow when your browser asks for permission.</p>
+            <button class="button" id="shareLocationBtn" style="background-color: #FF9800;">Share My Location</button>
+        </div>
+        
+        <div id="locationDisplay" style="display: none;">
+            <div class="location-info">
+                <h3>📍 Shared Location</h3>
+                <p><strong>Latitude:</strong> <span id="latitude"></span></p>
+                <p><strong>Longitude:</strong> <span id="longitude"></span></p>
+                <p><strong>Accuracy:</strong> <span id="accuracy"></span> meters</p>
+                <p><strong>Timestamp:</strong> <span id="timestamp"></span></p>
+                <a id="mapsLink" href="#" target="_blank" class="map-link">View on Google Maps</a>
+            </div>
+            
+            <div class="device-info">
+                <h3>📱 Device Information</h3>
+                <p><strong>Platform:</strong> <span id="platform"></span></p>
+                <p><strong>User Agent:</strong> <span id="userAgent"></span></p>
+                <p><strong>Language:</strong> <span id="language"></span></p>
+                <p><strong>Screen Size:</strong> <span id="screenSize"></span></p>
+            </div>
+        </div>
+        
+        <div id="status"></div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin;
+        
+        // Check if we're in sharing mode or receiving mode
+        const urlParams = new URLSearchParams(window.location.search);
+        const shareId = urlParams.get('share');
+        
+        if (shareId) {
+            // We're in receiving mode
+            document.getElementById('generateBtn').style.display = 'none';
+            document.getElementById('receiverSection').style.display = 'block';
+            
+            document.getElementById('shareLocationBtn').addEventListener('click', function() {
+                shareLocation(shareId);
+            });
+        } else {
+            // We're in sharing mode
+            document.getElementById('generateBtn').addEventListener('click', generateLink);
+        }
+        
+        async function generateLink() {
+            try {
+                showStatus('Creating share link...', 'info');
+                
+                const response = await fetch(`${API_BASE}/api/share/create`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (!response.ok) throw new Error('Failed to create share link');
+                
+                const data = await response.json();
+                const shareUrl = data.shareUrl;
+                
+                document.getElementById('linkDisplay').textContent = shareUrl;
+                document.getElementById('linkSection').style.display = 'block';
+                
+                showStatus('Share link created successfully!', 'success');
+                
+                // Check for shared location periodically
+                checkForLocation(data.shareId);
+            } catch (error) {
+                showStatus('Error creating share link: ' + error.message, 'error');
+            }
+        }
+        
+        function shareLocation(shareId) {
+            const status = document.getElementById('status');
+            
+            if (!navigator.geolocation) {
+                showStatus('Geolocation is not supported by your browser', 'error');
+                return;
+            }
+            
+            showStatus('Requesting location permission...', 'info');
+            
+            navigator.geolocation.getCurrentPosition(
+                // Success callback
+                async function(position) {
+                    const locationData = {
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude,
+                        accuracy: position.coords.accuracy,
+                        deviceInfo: {
+                            platform: navigator.platform,
+                            userAgent: navigator.userAgent,
+                            language: navigator.language,
+                            screenSize: screen.width + 'x' + screen.height
+                        }
+                    };
+                    
+                    try {
+                        // Send location to backend
+                        const response = await fetch(`${API_BASE}/api/share/${shareId}/location`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(locationData)
+                        });
+                        
+                        if (!response.ok) throw new Error('Failed to share location');
+                        
+                        // Display the location with timestamp
+                        const displayData = {
+                            ...locationData,
+                            timestamp: new Date().toLocaleString()
+                        };
+                        displayLocation(displayData);
+                        
+                        showStatus('Location shared successfully!', 'success');
+                        document.getElementById('receiverSection').style.display = 'none';
+                    } catch (error) {
+                        showStatus('Error sharing location: ' + error.message, 'error');
+                    }
+                },
+                // Error callback
+                function(error) {
+                    let errorMessage = 'Error getting location: ';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            errorMessage += 'User denied the request for location.';
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errorMessage += 'Location information is unavailable.';
+                            break;
+                        case error.TIMEOUT:
+                            errorMessage += 'The request to get location timed out.';
+                            break;
+                        default:
+                            errorMessage += 'An unknown error occurred.';
+                    }
+                    showStatus(errorMessage, 'error');
+                },
+                // Options
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0
+                }
+            );
+        }
+        
+        function displayLocation(data) {
+            document.getElementById('latitude').textContent = data.latitude;
+            document.getElementById('longitude').textContent = data.longitude;
+            document.getElementById('accuracy').textContent = data.accuracy;
+            document.getElementById('timestamp').textContent = data.timestamp;
+            
+            // Device info
+            document.getElementById('platform').textContent = data.deviceInfo.platform;
+            document.getElementById('userAgent').textContent = data.deviceInfo.userAgent;
+            document.getElementById('language').textContent = data.deviceInfo.language;
+            document.getElementById('screenSize').textContent = data.deviceInfo.screenSize;
+            
+            // Google Maps link
+            document.getElementById('mapsLink').href = `https://www.google.com/maps?q=${data.latitude},${data.longitude}`;
+            
+            document.getElementById('locationDisplay').style.display = 'block';
+        }
+        
+        async function checkForLocation(shareId) {
+            // Poll for location data from backend
+            let attempts = 0;
+            const maxAttempts = 300; // 5 minutes with 1-second intervals
+            
+            const interval = setInterval(async () => {
+                attempts++;
+                try {
+                    const response = await fetch(`${API_BASE}/api/share/${shareId}/location`);
+                    
+                    if (response.status === 200) {
+                        const data = await response.json();
+                        data.timestamp = new Date(data.timestamp).toLocaleString();
+                        displayLocation(data);
+                        showStatus('Location received!', 'success');
+                        clearInterval(interval);
+                    } else if (response.status === 204) {
+                        // No location yet, keep polling
+                    } else if (response.status === 410) {
+                        showStatus('Share session expired', 'error');
+                        clearInterval(interval);
+                    }
+                } catch (error) {
+                    console.error('Error checking for location:', error);
+                }
+                
+                if (attempts >= maxAttempts) {
+                    clearInterval(interval);
+                }
+            }, 1000);
+        }
+        
+        function showStatus(message, type) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.style.display = 'block';
+            status.style.backgroundColor = type === 'error' ? '#ffebee' : '#e8f5e8';
+            status.style.color = type === 'error' ? '#c62828' : '#2e7d32';
+        }
+        
+        // Copy link functionality
+        document.getElementById('copyBtn').addEventListener('click', function() {
+            const linkText = document.getElementById('linkDisplay').textContent;
+            navigator.clipboard.writeText(linkText).then(function() {
+                alert('Link copied to clipboard!');
+            });
+        });
+    </script>
+</body>
+</html>
